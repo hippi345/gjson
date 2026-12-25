@@ -2907,6 +2907,31 @@ func TestIssueSJSON101(t *testing.T) {
 	assert(t, r.Raw == `[[1]]` && r.Index == 0 && len(r.Indexes) == 0)
 }
 
+func TestComputedArrayIndexes(t *testing.T) {
+	const doc = `{"a":[{"id":1,"b":[{"c":2}]}]}`
+	for _, tc := range []struct{ path, raw string }{
+		{"a.#.b.#", "[1]"},
+		{"a.#.b.#.missing", "[[]]"},
+		{"a.#(id==1)#.b.#.c", "[[2]]"},
+		{"a.#(id==1)#.b.#", "[1]"},
+	} {
+		r := Get(doc, tc.path)
+		if r.Raw != tc.raw || r.Indexes != nil {
+			t.Errorf("%s: got %s at %v, want %s without indexes", tc.path, r.Raw, r.Indexes, tc.raw)
+		}
+	}
+	mixed := Get(`[{"b":{"#":3}},{"b":[]},{"b":{"#":4}}]`, "#.b.#")
+	if mixed.Raw != "[3,0,4]" || mixed.Indexes != nil {
+		t.Errorf("mixed projection: got %s at %v", mixed.Raw, mixed.Indexes)
+	}
+	for _, path := range []string{"a.#.b.0.c", "a.#(id==1)#.b.0.c", "a.#(id==1).b.#.c"} {
+		r := Get(doc, path)
+		if r.Raw != "[2]" || len(r.Indexes) != 1 || r.Indexes[0] != strings.Index(doc, "2") {
+			t.Errorf("%s: got %s at %v", path, r.Raw, r.Indexes)
+		}
+	}
+}
+
 func TestRawIter(t *testing.T) {
 	const json = `
 	{
